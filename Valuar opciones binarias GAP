@@ -1,0 +1,74 @@
+import numpy as np
+from math import log, sqrt, exp
+from scipy.stats import norm
+import matplotlib.pyplot as plt
+
+def gap_option_price(S, X1, X2, r, q, sigma, T, option_type='call'):
+    """
+    Calcula el precio de una opción GAP europea (Reiner & Rubinstein, 1991).
+    
+    Parámetros:
+      S : precio actual del subyacente (float o array)
+      X1: strike trigger/deciding (float)
+      X2: strike payoff (float)
+      r : tasa libre de riesgo (decimal, ej 0.05)
+      q : tasa de dividendos continua (decimal)
+      sigma : volatilidad anualizada (decimal)
+      T : tiempo a vencimiento en años (float)
+      option_type : 'call' o 'put'
+    
+    Retorna:
+      Precio de la opción GAP
+    """
+    phi = 1 if option_type.lower().startswith('c') else -1
+    S = np.array(S, dtype=float)  
+    
+    if sigma <= 0 or T <= 0:
+        # Caso límite sin volatilidad o tiempo (valor presente del payoff determinista)
+        if option_type.lower().startswith('c'):
+            return np.maximum(S - X2, 0.0) * (S > X1).astype(float) * np.exp(-r*T)
+        else:
+            return np.maximum(X2 - S, 0.0) * (S < X1).astype(float) * np.exp(-r*T)
+    
+    sqrtT = sqrt(T)
+    d1 = (np.log(S / X1) + (r - q + 0.5 * sigma**2) * T) / (sigma * sqrtT)
+    d2 = d1 - sigma * sqrtT
+    
+    Nd1 = norm.cdf(phi * d1)
+    Nd2 = norm.cdf(phi * d2)
+    
+    price = phi * (S * np.exp(-q * T) * Nd1 - X2 * np.exp(-r * T) * Nd2)
+    return price
+
+# ------------------ EJEMPLO ------------------
+
+S0 = 100.0   # Precio spot
+X1 = 95.0    # Strike trigger
+X2 = 100.0   # Strike payoff
+r = 0.03     # Tasa libre de riesgo
+q = 0.0      # Dividendos
+sigma = 0.25 # Volatilidad (25%)
+T = 0.5      # 6 meses
+
+precio_call_gap = gap_option_price(S0, X1, X2, r, q, sigma, T, option_type='call')
+precio_put_gap  = gap_option_price(S0, X1, X2, r, q, sigma, T, option_type='put')
+
+print(f"Precio GAP Call: {precio_call_gap:.4f}")
+print(f"Precio GAP Put : {precio_put_gap:.4f}")
+
+# ------------------ GRAFICAR ------------------
+S_grid = np.linspace(20, 180, 300)
+prices_call = gap_option_price(S_grid, X1, X2, r, q, sigma, T, 'call')
+prices_put  = gap_option_price(S_grid, X1, X2, r, q, sigma, T, 'put')
+
+plt.figure(figsize=(8,5))
+plt.plot(S_grid, prices_call, label='Gap Call')
+plt.plot(S_grid, prices_put, label='Gap Put')
+plt.axvline(X1, linestyle='--', linewidth=0.8, color="red", label='Trigger X1')
+plt.axvline(X2, linestyle=':', linewidth=0.8, color="blue", label='Payoff X2')
+plt.xlabel('Precio spot S0')
+plt.ylabel('Precio opción GAP')
+plt.title('Precio de opción GAP (Reiner & Rubinstein)')
+plt.legend()
+plt.grid(alpha=0.3)
+plt.show()
